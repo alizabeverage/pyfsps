@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyfsps"
+version = "0.1.0"
+description = "A Python reimplementation of FSPS (Flexible Stellar Population Synthesis), validated against python-fsps."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.5.1",
+    "scipy>=1.18.0",
+    "h5py>=3.16.0",       # only used by CWCLibrary (HDF5 spectral grids)
+    "matplotlib>=3.11.1", # examples / demo blocks
+]
+
+[project.optional-dependencies]
+# observed-frame cosmological dimming (postprocess.to_observed_frame)
+obsframe = ["astropy>=8.0.1"]
+# ground-truth comparison / running the validation suite
+validation = ["fsps>=0.4.7"]
+
+[tool.setuptools]
+packages = ["pyfsps"]

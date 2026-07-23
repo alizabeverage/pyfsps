@@ -1,0 +1,12 @@
+# Runtime dependencies for building SSPs/CSPs and the downstream features.
+# Versions are those the validation against python-fsps 0.4.7 / FSPS v3.2-61
+# (commit 82a8735) was run and passed against.  Also needs $SPS_HOME pointing
+# at an FSPS installation (data files are NOT bundled).
+numpy>=2.5.1
+scipy>=1.18.0
+h5py>=3.16.0
+matplotlib>=3.11.1
+astropy>=8.0.1        # only for postprocess.to_observed_frame (cosmological dimming)
+
+# Ground-truth / comparison only (NOT needed to build SSPs):
+#   fsps==0.4.7        # python-fsps, compiled FSPS; used by tests/validation/
