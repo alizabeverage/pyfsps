@@ -32,18 +32,67 @@ It checks the SSP grid ({MIST, Padova} × {C3K, MILES}, logAge 8.0/8.5/9.0/10.0 
 
 ## Installation
 
-pyfsps reads its data from an existing **FSPS** installation — no grids are
-bundled. You need FSPS on disk and `SPS_HOME` pointing at it.
+> **Requires Python ≥ 3.10.** The default macOS `python3` is 3.9 and will
+> **not** work — make a venv with 3.10+ first (step 1). pyfsps also reads its
+> data from an existing **FSPS** installation; no grids are bundled.
 
+Follow these in order:
+
+**1. Check your Python is ≥ 3.10.**
 ```bash
-# 1. get FSPS (if you don't already have it) and point SPS_HOME at it
-git clone https://github.com/cconroy20/fsps.git
-export SPS_HOME=/path/to/fsps          # add to your shell profile
-
-# 2. install pyfsps
-pip install -e .                        # + [obsframe] for redshift dimming (astropy),
-                                        #   [validation] for the FSPS-comparison suite
+python3 --version            # if this is 3.9.x (common on macOS), get a newer one:
+                             #   brew install python@3.12   (macOS)   or   pyenv install 3.12
 ```
+
+**2. Create and activate a virtual environment** with that interpreter.
+```bash
+python3.12 -m venv .venv     # use your 3.10+ python
+source .venv/bin/activate    # Windows: .venv\Scripts\activate
+```
+
+**3. Upgrade pip** (required — an old pip cannot do editable installs; see note below).
+```bash
+python -m pip install --upgrade pip
+```
+
+**4. Install pyfsps** (editable) from the repo root.
+```bash
+pip install -e .                 # add extras if needed:
+pip install -e ".[obsframe]"     #   + astropy, for redshift dimming (to_observed_frame)
+pip install -e ".[validation]"   #   + python-fsps, to run the FSPS-comparison suite
+```
+
+**5. Point `SPS_HOME` at your FSPS install** (get FSPS from
+https://github.com/cconroy20/fsps if you don't have it).
+```bash
+export SPS_HOME=/path/to/fsps    # add this to your shell profile so it persists
+```
+
+**6. Verify the install — from OUTSIDE the repo** (importing from the repo root
+can succeed via the current directory even if the install failed, hiding a
+problem):
+```bash
+cd /tmp && python -c "import pyfsps; print(pyfsps.__file__)"
+```
+A correct install prints a path inside your venv's `site-packages`, e.g.
+`…/.venv/lib/python3.12/site-packages/pyfsps/__init__.py` (for a plain editable
+install it may instead point back into the cloned repo via an `__editable__`
+finder — either is fine; a `ModuleNotFoundError` means the install did not take).
+
+**7. Run the quickstart.**
+```bash
+python examples/quickstart.py
+```
+
+### Install troubleshooting
+
+- **`Package 'pyfsps' requires a different Python`** — your interpreter is
+  older than 3.10. Redo step 1/2 with a 3.10+ python. (macOS system `python3`
+  is 3.9.)
+- **`... requires a setuptools-based build` / editable install fails** — this
+  means your **pip is too old** (< 21.3, no PEP 660 support), *not* that the
+  package is broken. Run step 3 (`python -m pip install --upgrade pip`) and
+  reinstall. Do **not** add a `setup.py`; none is needed.
 
 Runtime deps: `numpy`, `scipy`, `h5py`, `matplotlib` (see `requirements.txt`).
 `astropy` is optional (only `to_observed_frame`); `fsps` (python-fsps) is only

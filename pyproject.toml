@@ -7,17 +7,20 @@ name = "pyfsps"
 version = "0.1.0"
 description = "A Python reimplementation of FSPS (Flexible Stellar Population Synthesis), validated against python-fsps."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
+# Floors are the oldest releases that support Python 3.10 (the code itself has
+# no 3.10/3.11-only features).  All are satisfied by the validated environment
+# (numpy 2.5.1 / scipy 1.18 / Python 3.14), so agreement with FSPS is unchanged.
 dependencies = [
-    "numpy>=2.5.1",
-    "scipy>=1.18.0",
-    "h5py>=3.16.0",       # only used by CWCLibrary (HDF5 spectral grids)
-    "matplotlib>=3.11.1", # examples / demo blocks
+    "numpy>=2.1.0",      # provides np.trapezoid; 2.1 is the first to support 3.10
+    "scipy>=1.14.0",
+    "h5py>=3.10.0",      # only used by CWCLibrary (HDF5 spectral grids)
+    "matplotlib>=3.7.0", # examples / demo blocks
 ]
 
 [project.optional-dependencies]
 # observed-frame cosmological dimming (postprocess.to_observed_frame)
-obsframe = ["astropy>=8.0.1"]
+obsframe = ["astropy>=6.0.0"]
 # ground-truth comparison / running the validation suite
 validation = ["fsps>=0.4.7"]
 
