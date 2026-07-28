@@ -304,20 +304,30 @@ def check_drift(res, age_gyr, zh):
 # ---------------------------------------------------------------------------
 # Plot
 # ---------------------------------------------------------------------------
-COLORS = {"spi_agb": "tomato", "lancon_agb": "darkorange", "no_agb": "forestgreen"}
+FID_COLOR = "tomato"
+
+# Overview figure: committed as a docs asset (out/ is gitignored, so an image
+# embedded in VALIDATION_SPI.md has to live somewhere tracked).
+DOCS = os.path.join(ROOT, "docs")
+OVERVIEW_PNG = os.path.join(DOCS, "spi_alf_overview.png")
 
 
 def make_plot(res, path):
+    """Per-point figure: the FIDUCIAL variant only.
+
+    lancon_agb / no_agb are still computed and recorded in summary.csv (so an
+    AGB-routing change stays visible), they are just not drawn here.
+    """
     wa = res["wave"]
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(11, 7),
                                    gridspec_kw={"height_ratios": [3, 1]},
                                    sharex=True)
     fig.subplots_adjust(hspace=0.05)
     ax1.plot(wa, res["alf"], color="steelblue", lw=0.9, label="alf VCJ")
-    for v in VARIANTS:
-        ax1.plot(wa, res[f"pyfsps_{v}"], color=COLORS[v], lw=0.8, alpha=0.85,
-                 label=f"pyfsps {v}")
-        ax2.plot(wa, res[f"ratio_{v}"], color=COLORS[v], lw=0.8, label=v)
+    ax1.plot(wa, res[f"pyfsps_{FIDUCIAL}"], color=FID_COLOR, lw=0.8, alpha=0.85,
+             label=f"pyfsps {FIDUCIAL}")
+    ax2.plot(wa, res[f"ratio_{FIDUCIAL}"], color=FID_COLOR, lw=0.8)
+
     ax1.set_ylabel(r"$F_\lambda$ (median-normalized 4900-5100 $\AA$)")
     ax1.set_ylim(bottom=0)
     ax1.legend(fontsize=9)
@@ -328,13 +338,65 @@ def make_plot(res, path):
     for lo, hi in BANDS.values():
         ax2.axvline(lo, color="0.8", lw=0.5)
         ax2.axvline(hi, color="0.8", lw=0.5)
-    ax2.set_ylabel("pyfsps / alf")
+    ax2.set_ylabel(f"pyfsps {FIDUCIAL} / alf")
     ax2.set_xlabel(r"Wavelength ($\AA$)")
     ax2.set_ylim(0.9, 1.1)
     ax2.set_xlim(WAVE_LO, WAVE_HI)
-    ax2.legend(fontsize=8, ncol=3)
     fig.savefig(path, dpi=140, bbox_inches="tight")
     plt.close(fig)
+
+
+def make_overview(path=OVERVIEW_PNG):
+    """4x5 overview built from the COMMITTED fiducial baselines.
+
+    Rows are ages, columns are [Z/H]; each panel is the fiducial ratio vs
+    wavelength on shared limits.  Reads the npz baselines, so it needs no
+    SPS_HOME / alfalpha and can be regenerated on its own.
+    """
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    nrow, ncol = len(AGES_GYR), len(ZH_VALS)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(17, 10.5),
+                             sharex=True, sharey=True)
+    fig.subplots_adjust(hspace=0.08, wspace=0.06)
+
+    for i, age in enumerate(AGES_GYR):
+        for j, zh in enumerate(ZH_VALS):
+            ax = axes[i, j]
+            bp = baseline_path(age, zh)
+            if not os.path.exists(bp):
+                ax.text(0.5, 0.5, "no baseline", ha="center", va="center",
+                        transform=ax.transAxes, fontsize=9, color="0.5")
+                continue
+            d = np.load(bp, allow_pickle=False)
+            carve = (age, zh) in CARVEOUT_POINTS
+            if carve:
+                ax.set_facecolor("#fdf0ef")
+            ax.axhline(1.0, color="k", lw=0.7, ls="--", zorder=1)
+            for edge in (BANDS["blue"][1], BANDS["nir"][0]):
+                ax.axvline(edge, color="0.85", lw=0.6, zorder=0)
+            ax.plot(d["wave"], d[f"ratio_{FIDUCIAL}"], color=FID_COLOR, lw=0.6,
+                    zorder=2)
+            if carve:
+                ax.text(0.97, 0.06, "blue carve-out", transform=ax.transAxes,
+                        ha="right", va="bottom", fontsize=7.5, color="#b03a2e")
+            if i == 0:
+                ax.set_title(f"[Z/H] = {zh:+.2f}", fontsize=11)
+            if j == 0:
+                ax.set_ylabel(f"{age:g} Gyr\n" + r"pyfsps / alf", fontsize=10)
+            if i == nrow - 1:
+                ax.set_xlabel(r"Wavelength ($\AA$)", fontsize=9)
+            ax.tick_params(labelsize=8)
+
+    axes[0, 0].set_xlim(WAVE_LO, WAVE_HI)
+    axes[0, 0].set_ylim(0.94, 1.06)
+    fig.suptitle(
+        f"pyfsps SPI ({FIDUCIAL}) / alf VCJ — Kroupa, "
+        r"$\sigma$ = 100 km/s, median-normalized 4900-5100 $\AA$"
+        "\nrows: age    columns: [Z/H]    grey lines: blue/optical/NIR band edges",
+        fontsize=12)
+    fig.savefig(path, dpi=130, bbox_inches="tight")
+    plt.close(fig)
+    return path
 
 
 # ---------------------------------------------------------------------------
@@ -378,7 +440,14 @@ def main():
     ap.add_argument("--diagnostic", action="store_true",
                     help="also run the ungated diagnostics (5/7 Gyr, +Z probe)")
     ap.add_argument("--no-plots", action="store_true")
+    ap.add_argument("--overview-only", action="store_true",
+                    help="rebuild only the 4x5 overview from the committed "
+                         "baselines; needs no SPS_HOME/alfalpha")
     args = ap.parse_args()
+
+    if args.overview_only:
+        print(f"Wrote {make_overview()}")
+        return 0
 
     problem = env_problem()
     if problem:
@@ -446,6 +515,9 @@ def main():
 
         if not args.no_plots:
             make_plot(res, os.path.join(OUT, f"spi_alf_{name}.png"))
+
+    if not args.no_plots:
+        print(f"\nWrote overview {make_overview()}")
 
     # ---- ungated diagnostics ----
     diag_rows = []

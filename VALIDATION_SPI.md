@@ -65,7 +65,19 @@ grid load are session-scoped and happen once).
 | `tests/test_spi_alf_regression.py` | yes | the pytest gate |
 | `tests/validation/spi_alf_validate.py` | yes | metric, gates, script runner |
 | `tests/validation/baselines/spi_alf/*.npz` | **yes — 20 frozen baselines** | `wave`, `alf`, `pyfsps_<variant>`, `ratio_<variant>` |
-| `tests/validation/out/spi_alf/` | no (gitignored) | plots, `summary.csv`, `diagnostics.csv` |
+| `docs/spi_alf_overview.png` | yes | the overview figure embedded below |
+| `tests/validation/out/spi_alf/` | no (gitignored) | per-point plots, `summary.csv`, `diagnostics.csv` |
+
+**Figures show the fiducial `spi_agb` variant only.** `lancon_agb` and `no_agb`
+are still built, measured and written to `summary.csv` at every point — so an
+AGB-routing change stays visible in the table — they are simply not drawn.
+
+Rebuild the overview alone (no `SPS_HOME`/alfalpha needed, it reads the
+committed baselines):
+
+```bash
+.venv/bin/python tests/validation/spi_alf_validate.py --overview-only
+```
 
 ## 3. Ground-truth provenance
 
@@ -161,6 +173,24 @@ Historical anchor: 9 Gyr / [Z/H] = 0 gives optical **0.228 %** med, NIR
 
 Full table: `tests/validation/out/spi_alf/summary.csv` (regenerate with the
 script; not committed).
+
+### Overview
+
+![pyfsps SPI (spi_agb) / alf VCJ across the 20-point grid](docs/spi_alf_overview.png)
+
+Rows are ages, columns are [Z/H]; each panel is the fiducial ratio on shared
+limits 0.94–1.06 with a dashed line at unity and grey lines at the
+blue/optical/NIR band edges (4200 and 8800 Å). The two tinted panels are the
+[blue carve-out](#the-blue-carve-out) points, where the excess runs off the top
+of the shared scale — that clipping is the whole reason they are carved out.
+
+What the figure shows at a glance:
+
+- the optical is flat on unity everywhere, at every age and metallicity;
+- a mild NIR rise (≲ +1.5 %) develops with age, strongest at 9–13.5 Gyr;
+- blue-edge scatter below ~3900 Å is present at every point (caveat 1);
+- the 3 Gyr row is clean at [Z/H] ≤ −0.5 and breaks only at [Z/H] ≥ 0, which is
+  the metallicity dependence expected from a turnoff-age offset (§8).
 
 ## 7. Approved gates
 

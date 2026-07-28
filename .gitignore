@@ -27,6 +27,8 @@ tests/validation/out/
 !tests/mist_baseline.npz
 # keep the FROZEN SPI/VCJ regression baselines (see VALIDATION_SPI.md)
 !tests/validation/baselines/spi_alf/*.npz
+# keep figures embedded in the docs (out/ is gitignored, so these must be tracked)
+!docs/*.png
 
 # --- OS / editor junk ---
 .DS_Store
