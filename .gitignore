@@ -15,6 +15,9 @@ dist/
 models/
 *.h5
 *.hdf5
+# exact-age MIST v1.2 .iso files (local reference data; used by the 2026-07-28
+# carve-out diagnosis, see VALIDATION_SPI.md section 8)
+isochrones_exact/
 
 # --- validation & analysis products (regenerable) ---
 tests/validation/out/
@@ -25,6 +28,10 @@ tests/validation/out/
 *.npz
 # keep the FROZEN baseline fixture (negation must be its own line, no inline comment)
 !tests/mist_baseline.npz
+# keep the FROZEN SPI/VCJ regression baselines (see VALIDATION_SPI.md)
+!tests/validation/baselines/spi_alf/*.npz
+# keep figures embedded in the docs (out/ is gitignored, so these must be tracked)
+!docs/*.png
 
 # --- OS / editor junk ---
 .DS_Store

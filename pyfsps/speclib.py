@@ -352,11 +352,36 @@ class SPILibrary:
     that dominate in the UV (WMBasic, post-AGB) will have their UV flux
     zeroed on this grid.  For old populations (≥1 Gyr) this is negligible.
 
+    Regime dispatch
+    ---------------
+    The five SPI polynomials (cool/warm dwarfs, cool/warm giants, hot stars)
+    must be selected per star.  Two schemes are available via ``dispatch``:
+
+    ``"vcj17"`` (default)
+        The interpolation scheme published in Villaume+17 Table 1 ("Valid
+        ranges for SPI interpolation"): dwarf/giant split at **log g = 3.5**,
+        cool/warm boundary at 4000 K, hot stars for 6000-12000 K (log g < 5),
+        hard boundaries, no blending.  (Table 1's dwarf/giant interpolating
+        log g entries are transposed in print; the training ranges — warm
+        dwarfs trained on log g 3.0-5.75, warm giants only up to 4.0 — fix
+        the intended reading unambiguously.)
+
+    ``"spigen"``
+        The public SPI_Utils release dispatch (``Spectrum.from_coefficients``):
+        dwarf/giant split at log g = 4.0 plus smooth Teff blends.  This
+        differs from the published scheme in the log g 3.5-4.0 strip, where
+        it hands turnoff/subgiant stars the giant-trained polynomials.
+        Validated consequence (2026-07-28, see VALIDATION_SPI.md): a +2-3%
+        blue continuum excess vs alf's VCJ SSPs at ages where the MSTO sits
+        at 6000-6600 K (3-7 Gyr, [Z/H] >= 0).  Kept for comparison only.
+
     Parameters
     ----------
     c3k_lib : C3KLibrary, optional
         Pre-loaded C3K library used for calibration and fallback.  If None,
         a new C3KLibrary is created.
+    dispatch : {"vcj17", "spigen"}, default "vcj17"
+        Polynomial-regime selection scheme (see above).
     """
 
     # SPI stellar parameter limits
@@ -369,7 +394,10 @@ class SPILibrary:
     # Signals getspec.py to use  L_ν = L_bol × ispec  instead of (4π)² R² / L_sun × ispec
     lbol_normalized = True
 
-    def __init__(self, c3k_lib=None, miles_lib=None):
+    def __init__(self, c3k_lib=None, miles_lib=None, dispatch="vcj17"):
+        if dispatch not in ("vcj17", "spigen"):
+            raise ValueError(f"dispatch must be 'vcj17' or 'spigen', got {dispatch!r}")
+        self.dispatch = dispatch
         # ── load SPI polynomial (OPTIONAL external dependency) ────────────
         # SPILibrary needs the SPI interpolator `spigen`, which is NOT bundled
         # with pyfsps and NOT required for the MIST/Padova x C3K/MILES paths.
@@ -513,7 +541,12 @@ class SPILibrary:
             return None
 
         try:
-            spi_fnu = self._spi.from_coefficients(teff, logg, feh)['flux']
+            if self.dispatch == "vcj17":
+                spi_fnu = self._vcj17_flux(teff, logg, feh)
+                if spi_fnu is None:
+                    return None
+            else:
+                spi_fnu = self._spi.from_coefficients(teff, logg, feh)['flux']
         except Exception:
             return None
 
@@ -521,6 +554,44 @@ class SPILibrary:
             return None
 
         return spi_fnu
+
+    def _vcj17_flux(self, teff, logg, feh):
+        """
+        Evaluate the SPI polynomials per the Villaume+17 Table 1 scheme.
+
+        Regime selection (hard boundaries, no blending):
+          - dwarf/giant split at log g = 3.5
+          - 2500-4000 K : cool dwarfs / cool giants
+          - 4000-6000 K : warm dwarfs / warm giants
+          - 6000-12000 K: hot stars (log g < 5; denser stars -> C3K fallback)
+
+        Evaluation uses the same input conditioning as the public spigen
+        ``from_coefficients`` (Teff clamped to >= 2800 K, log g normalization
+        from the raw value) so the two dispatch modes differ ONLY in regime
+        selection.  Returns the flux on the >= 3600 A wave grid, or None for
+        parameters the scheme does not cover (caller falls back to C3K).
+        """
+        S = self._spi
+        t2, g2 = teff, logg
+        if t2 <= 2800.:
+            t2 = 2800.
+        if g2 < -0.5:
+            g2 = -0.5
+        lt = np.log10(t2) - 3.7617     # normalized to solar, as in spigen
+        lg = logg - 4.44               # raw logg, matching spigen
+
+        if t2 >= 6000.:
+            if g2 >= 5.0:
+                return None            # outside Table 1 hot-star range
+            flux = S.hot_stars(feh, lt, lg)
+        elif g2 > 3.5:                 # dwarfs
+            flux = (S.warm_dwarfs(feh, lt, lg) if t2 >= 4000.
+                    else S.cool_dwarfs(feh, lt, lg))
+        else:                          # giants
+            flux = (S.warm_giants(feh, lt, lg) if t2 >= 4000.
+                    else S.cool_giants(feh, lt, lg))
+
+        return flux[self._spi_ok]
 
 
 # ---------------------------------------------------------------------------

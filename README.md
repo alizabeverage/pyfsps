@@ -120,7 +120,11 @@ they need only `$SPS_HOME`. `SPILibrary` (empirical SPI interpolator,
 Villaume+17) is **optional** and requires the external
 [`spigen`](https://github.com/villaume/SPI_Utils) package, which is **not**
 bundled and **not** needed for MIST/Padova × C3K/MILES; importing it without
-`spigen` raises a clear message telling you where to get it.
+`spigen` raises a clear message telling you where to get it. `SPILibrary` uses
+`spigen`'s polynomial coefficients but selects regimes per the published
+scheme (Villaume+17 Table 1, `dispatch="vcj17"`, default) rather than the
+public release's dispatch (`dispatch="spigen"`) — the difference matters for
+turnoff stars; see [VALIDATION_SPI.md](VALIDATION_SPI.md) §8.
 
 ## Quick start
 
@@ -246,6 +250,16 @@ Two tiers, depending on how much of FSPS you have installed:
   ```bash
   python tests/validation/run_all_validation.py
   ```
+
+- **SPI/VCJ regression** — gated comparison of the optional `SPILibrary` path
+  against alf's shipped solar-scaled VCJ SSPs on 20 exact alf grid points.
+  Needs `spigen`, `alfalpha` and `$ALFA_INFILES` in addition to `$SPS_HOME`;
+  **skips cleanly** when any of those is missing, so it never breaks a portable
+  install.
+  ```bash
+  python -m pytest tests/test_spi_alf_regression.py -v
+  ```
+  Baselines, gates, measured numbers and known caveats: [VALIDATION_SPI.md](VALIDATION_SPI.md).
 
 ## Dependencies
 
