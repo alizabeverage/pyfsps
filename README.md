@@ -247,6 +247,16 @@ Two tiers, depending on how much of FSPS you have installed:
   python tests/validation/run_all_validation.py
   ```
 
+- **SPI/VCJ regression** — gated comparison of the optional `SPILibrary` path
+  against alf's shipped solar-scaled VCJ SSPs on 20 exact alf grid points.
+  Needs `spigen`, `alfalpha` and `$ALFA_INFILES` in addition to `$SPS_HOME`;
+  **skips cleanly** when any of those is missing, so it never breaks a portable
+  install.
+  ```bash
+  python -m pytest tests/test_spi_alf_regression.py -v
+  ```
+  Baselines, gates, measured numbers and known caveats: [VALIDATION_SPI.md](VALIDATION_SPI.md).
+
 ## Dependencies
 
 - `numpy`, `scipy`, `h5py`, `matplotlib`

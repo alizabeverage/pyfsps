@@ -25,6 +25,8 @@ tests/validation/out/
 *.npz
 # keep the FROZEN baseline fixture (negation must be its own line, no inline comment)
 !tests/mist_baseline.npz
+# keep the FROZEN SPI/VCJ regression baselines (see VALIDATION_SPI.md)
+!tests/validation/baselines/spi_alf/*.npz
 
 # --- OS / editor junk ---
 .DS_Store

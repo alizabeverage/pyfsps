@@ -399,7 +399,10 @@ def build_ssp(zh, log_age, lib, imf_name='kroupa',
     zh_grid = isoc.zh_grid
 
     # delta_zh: library-specific offset between the user-facing [Z/H] and the
-    # isochrone [Z/H].  For SPILibrary this is +0.025 dex; C3K/MILES = 0.
+    # isochrone [Z/H].  All current libraries use label matching (delta_zh = 0):
+    # C3K, MILES and SPI each call their own solar point [Z/H]=0, so a MIST
+    # [Z/H]=0 isochrone maps to the library's solar grid point exactly.  See
+    # SPILibrary.delta_zh in speclib.py.
     delta_zh = getattr(lib, 'delta_zh', 0.0)
     zh_iso   = zh + delta_zh   # [Z/H] used for isochrone & auxiliary libs
 

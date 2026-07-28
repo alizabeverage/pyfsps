@@ -23,6 +23,15 @@ dependencies = [
 obsframe = ["astropy>=6.0.0"]
 # ground-truth comparison / running the validation suite
 validation = ["fsps>=0.4.7"]
+# gated regression tests (tests/test_*.py).  The SPI/VCJ regression additionally
+# needs spigen + alfalpha + $ALFA_INFILES; it skips cleanly without them.
+test = ["pytest>=8.0"]
 
 [tool.setuptools]
 packages = ["pyfsps"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Only test_*.py are pytest modules; tests/validation/*.py and the tests/*.py
+# demo scripts are standalone runners, not collected.
+python_files = ["test_*.py"]
