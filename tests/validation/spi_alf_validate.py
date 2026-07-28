@@ -122,15 +122,15 @@ GATES = {                     # BACKSTOP gates, fiducial variant only
     "NaD":     {"med": 0.70, "p95": 1.30},
 }
 
-# Blue-band carve-out.  At 3 Gyr with [Z/H] >= 0 the blue band carries a
-# diagnosed +2-3% continuum tilt caused by a ~0.02-0.026 dex effective
-# turnoff-age offset (pyfsps Dn4000 ~0.9% weaker than alf at 3-7 Gyr).  It is
-# NOT an AGB effect and NOT an interpolation artifact -- see VALIDATION_SPI.md
-# "Isochrone provenance".  These two points get an explicit looser blue gate
-# rather than widening the global blue gate and losing sensitivity at the
-# other 18.
+# Blue-band carve-out: RETIRED 2026-07-28.  The +2-3% blue tilt at (3 Gyr,
+# [Z/H] >= 0) was diagnosed as the public spigen dispatch misclassifying
+# log g 3.5-4.0 turnoff/subgiant stars as giants, contrary to the published
+# interpolation scheme (Villaume+17 Table 1).  SPILibrary now defaults to
+# dispatch="vcj17" and all 20 points meet the global gates -- see
+# VALIDATION_SPI.md section 8.  The mechanism is kept (empty) so a future
+# exception again requires an explicit, reviewed entry here.
 BLUE_CARVEOUT = {"med": 4.00, "p95": 9.00}
-CARVEOUT_POINTS = {(3.0, 0.0), (3.0, 0.25)}
+CARVEOUT_POINTS = set()
 
 # ---------------------------------------------------------------------------
 # Smoothing chain — UNCHANGED from the original compare_spi_alf.py

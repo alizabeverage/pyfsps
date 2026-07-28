@@ -142,8 +142,10 @@ def test_baselines_present_for_every_grid_point():
     assert not missing, f"missing committed baselines: {missing}"
 
 
-def test_carveout_is_exactly_the_two_approved_points():
-    """The blue carve-out is a documented exception for a diagnosed cause
-    (Dn4000 / turnoff-age offset at 3 Gyr, [Z/H] >= 0).  Adding points to it
-    should be a deliberate, reviewed act, not a way to quiet a new failure."""
-    assert sav.CARVEOUT_POINTS == {(3.0, 0.0), (3.0, 0.25)}
+def test_carveout_is_empty():
+    """The blue carve-out was retired 2026-07-28 after the (3 Gyr, [Z/H]>=0)
+    blue tilt was traced to the public spigen dispatch misclassifying
+    log g 3.5-4.0 stars (fixed by SPILibrary dispatch="vcj17", per
+    Villaume+17 Table 1).  Re-adding a carve-out point must be a deliberate,
+    reviewed act with a diagnosed cause -- never a way to quiet a failure."""
+    assert sav.CARVEOUT_POINTS == set()

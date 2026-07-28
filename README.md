@@ -120,7 +120,11 @@ they need only `$SPS_HOME`. `SPILibrary` (empirical SPI interpolator,
 Villaume+17) is **optional** and requires the external
 [`spigen`](https://github.com/villaume/SPI_Utils) package, which is **not**
 bundled and **not** needed for MIST/Padova × C3K/MILES; importing it without
-`spigen` raises a clear message telling you where to get it.
+`spigen` raises a clear message telling you where to get it. `SPILibrary` uses
+`spigen`'s polynomial coefficients but selects regimes per the published
+scheme (Villaume+17 Table 1, `dispatch="vcj17"`, default) rather than the
+public release's dispatch (`dispatch="spigen"`) — the difference matters for
+turnoff stars; see [VALIDATION_SPI.md](VALIDATION_SPI.md) §8.
 
 ## Quick start
 

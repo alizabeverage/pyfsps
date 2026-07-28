@@ -15,6 +15,9 @@ dist/
 models/
 *.h5
 *.hdf5
+# exact-age MIST v1.2 .iso files (local reference data; used by the 2026-07-28
+# carve-out diagnosis, see VALIDATION_SPI.md section 8)
+isochrones_exact/
 
 # --- validation & analysis products (regenerable) ---
 tests/validation/out/
