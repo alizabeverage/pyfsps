@@ -650,19 +650,38 @@ def get_star_spectrum(mact, logl, logt, phase, ffco,
                    speclib_z[klo,   jlo+1, :],
                    speclib_z[klo+1, jlo,   :],
                    speclib_z[klo+1, jlo+1, :]]
-        all_zero = [np.all(c < TINY) for c in corners]
 
-        if all(all_zero):
-            return np.zeros(speclib_z.shape[2])
-        elif any(all_zero):
-            # Crude fallback: use nearest valid corner (matches FSPS)
-            ispec = next(c for c, z in zip(corners, all_zero) if not z)
+        if getattr(libs._main, 'partial_coverage', False):
+            # Per-wavelength validity blend (for hybrid grids like MILES_XSL
+            # whose hot/low-g corner is populated only in the UV and zeroed
+            # redward).  At each wavelength, blend ONLY the corners that are
+            # nonzero there, renormalizing the bilinear weights over the valid
+            # subset — so a corner that is zero over some range contributes
+            # only where it has real flux and is never blended in as valid zero.
+            # Where all four corners share full coverage this is bit-identical
+            # to plain bilinear (weights sum to 1); where all four are zero the
+            # output stays zero.  Gated by the library flag so C3K/MILES/SPI
+            # keep FSPS's naive zero-blend (byte-identity preserved).
+            C = np.stack(corners, axis=0)                        # (4, nspec)
+            W = np.array([(1-t)*(1-u), t*(1-u), (1-t)*u, t*u])   # (4,)
+            valid = C > TINY
+            wsum  = (W[:, None] * valid).sum(axis=0)             # (nspec,)
+            num   = (W[:, None] * np.where(valid, C, 0.0)).sum(axis=0)
+            good  = wsum > TINY
+            ispec = np.where(good, num / np.where(good, wsum, 1.0), 0.0)
         else:
-            # Normal bilinear interpolation
-            ispec = ((1-t)*(1-u) * corners[0] +
-                        t *(1-u) * corners[1] +
-                     (1-t)*   u  * corners[2] +
-                        t *   u  * corners[3])
+            all_zero = [np.all(c < TINY) for c in corners]
+            if all(all_zero):
+                return np.zeros(speclib_z.shape[2])
+            elif any(all_zero):
+                # Crude fallback: use nearest valid corner (matches FSPS)
+                ispec = next(c for c, z in zip(corners, all_zero) if not z)
+            else:
+                # Normal bilinear interpolation
+                ispec = ((1-t)*(1-u) * corners[0] +
+                            t *(1-u) * corners[1] +
+                         (1-t)*   u  * corners[2] +
+                            t *   u  * corners[3])
 
         # Scale to luminosity
         if getattr(libs._main, 'lbol_normalized', False):
