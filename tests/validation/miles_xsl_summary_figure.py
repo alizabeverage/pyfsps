@@ -71,6 +71,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("--nir", action="store_true",
                     help="extend to the full 2.5 um (alf read from .s100, SPI rebuilt)")
+    ap.add_argument("--dpi", type=int, default=300, help="output resolution (default 300)")
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
 
@@ -147,8 +148,8 @@ def main():
                "(tomato = SPI reproduction ~1%; steelblue = MILES_XSL difference)")
         out = os.path.join(OUT, "miles_xsl_summary.png")
     fig.suptitle(sup, fontsize=11, y=0.995)
-    fig.savefig(out, dpi=140, bbox_inches="tight")
-    print(f"saved {out}")
+    fig.savefig(out, dpi=args.dpi, bbox_inches="tight")
+    print(f"saved {out}  ({args.dpi} dpi)")
 
 
 if __name__ == "__main__":
