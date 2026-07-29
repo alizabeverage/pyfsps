@@ -786,6 +786,13 @@ class MilesXslLibrary:
     # Surface F_ν, not Lbol-normalized → getspec Branch 5 C3K/MILES scaling.
     lbol_normalized = False
 
+    # This grid has partial-coverage corners: the hot + low-gravity cells are
+    # populated only in the UV (1500-3600 Å) and zeroed redward.  Signals
+    # getspec Branch 5 to blend per-wavelength over nonzero corners only, so a
+    # UV-only corner never contaminates the optical/NIR of a bracketed star.
+    # (C3K/MILES leave this False and keep FSPS's naive zero-blend.)
+    partial_coverage = True
+
     def __init__(self, data_dir=None):
         self.data_dir = data_dir or MILES_XSL_DIR
         if not os.path.isdir(self.data_dir):
