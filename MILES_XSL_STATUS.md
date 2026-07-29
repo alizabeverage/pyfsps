@@ -111,6 +111,36 @@ mixing in an AGB-routing difference. Phase-5 C-rich stars (C/O > 1) have no
 carbon-star spectra in MILES_XSL and take the nearest cool-giant grid point;
 their flux fraction is small.
 
+## Metallicity zeropoint (checked, resolved)
+
+XSL stellar parameters are from Arentsen+2019, derived with ULySS full-spectrum
+fitting against the MILES interpolator, so XSL [Fe/H] is on the MILES scale.
+SPI/VCJ is also MILES-tied in the optical (Villaume+2017), so both libraries
+share the same [Fe/H] zeropoint; delta_zh = 0 for both is consistent.
+Empirical check (miles_xsl_fit_harness.py): no single Δ[Z/H] collapses the
+XSL/SPI difference — best shift is ~0 and scatters in sign across points
+(−0.06…+0.04), so there is no systematic metallicity-definition offset. A
+plausible 0.15 dex zeropoint would explain ≤13 % of the SED differential at
+2–13 Gyr. The differences are genuine library differences, not relabeling.
+Open confirmation for Meng: whether she took the XSL DR [Fe/H] as-is (no
+zeropoint correction) and [α/Fe]=0 throughout.
+
+## Age–metallicity degeneracy (fit harness)
+
+Cross-library fit — fit one library's SSP with the other's grid
+(miles_xsl_fit_harness.py):
+- age+[Z/H] free: recovered age biased +0.2…+4 Gyr (older), growing with age,
+  along the age–metallicity degeneracy; recovered [Z/H] ~0.15 dex low.
+- [Z/H] fixed at truth (`--fix-zh`): age bias collapses to ≲0.3 Gyr at
+  intermediate ages (−0.2…+0.3 Gyr, slightly young), growing to 0.4–0.9 Gyr at
+  8–11 Gyr where age sensitivity saturates.
+
+So the large free-fit age bias is the degeneracy, not the library. At matched,
+externally-known metallicity the two libraries recover ages within ~0.1–0.3 Gyr
+over most of the range. Implication for the cluster test: fix or prior [Z/H]
+from the cluster's independent [Fe/H]; the library-induced age difference is
+then sub-Gyr. Self-fit recovers input exactly (harness validated).
+
 ## Open items blocked on Meng
 
 - NIR-b (10000–11000 Å): sampled at 300 km/s/pix (below Nyquist for σ = 100).
