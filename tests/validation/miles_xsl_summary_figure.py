@@ -2,23 +2,30 @@
 Summary figure: pyfsps reproduces alf's VCJ SSPs (via SPI/spigen), and where
 MILES_XSL departs.
 
-Each cell has absolute SSPs on top — alf (VCJ, black), pyfsps SPI (tomato),
-pyfsps MILES_XSL (steelblue) — and the ratio to alf below (SPI/alf ~1 =
-reproduction; MXL/alf = library difference).  MILES_XSL is built here
-(spi_agb=True, native sigma=100, no extra smoothing).
+Everything is BUILT LIVE from pyfsps -- the pyfsps SPI and MILES_XSL SSPs are
+generated here with build_ssp (nothing is read from pre-gridded files).  alf's
+VCJ SSP is read straight from the VCJ .s100 Kroupa column as the external
+reference to compare against.
 
-Default (optical, 3600-11000 A): alf + pyfsps-SPI come from the committed
-phase-2 baselines.
+Each cell: absolute median-normalized SSPs on top -- alf (VCJ, black),
+pyfsps SPI (tomato), pyfsps MILES_XSL (steelblue) -- and the ratio to alf below
+(SPI/alf ~1 = reproduction; MXL/alf = library difference).
 
---nir (full 2.5 um): the VCJ .s100 models run to 24997 A (the alfalpha wrapper
-only *slices* to 1.1 um), so alf is read straight from the .s100 Kroupa column
-and pyfsps-SPI is rebuilt to its native 2.5 um.  Needs $ALFA_INFILES.  NIR-b
-(>10000 A, dotted line) is quarantined pending Meng's sampling answer.
+  optical (default): 3600-11000 A.
+  --nir            : full 2.5 um.  The VCJ .s100 models run to 24997 A (the
+                     alfalpha wrapper only slices to 1.1 um).  NIR-b (>10000 A,
+                     dotted) is quarantined pending confirmation of the sampling.
+
+Requires: pyfsps + spigen + a full FSPS ($SPS_HOME) + the MILES_XSL library
+($PYFSPS_MILES_XSL_DIR) + the VCJ .s100 files ($ALFA_INFILES, e.g. alf/infiles).
+The alfalpha Python package is NOT needed.  spigen can be the public release --
+pyfsps applies the Villaume+17 Table-1 dispatch itself.
 
 Run:
-    cd ~/Software/pyfsps
-    SPS_HOME=$HOME/Software/fsps ALFA_INFILES=$HOME/Software/alfalpha/infiles/ \
-        .venv/bin/python tests/validation/miles_xsl_summary_figure.py [--nir]
+    cd /path/to/pyfsps
+    PYFSPS_MILES_XSL_DIR=/path/to/MILES_XSL SPS_HOME=/path/to/fsps \
+      ALFA_INFILES=/path/to/alf/infiles/ \
+      python tests/validation/miles_xsl_summary_figure.py [--nir]
 """
 import os
 import sys
@@ -36,52 +43,66 @@ sys.path.insert(0, HERE)
 
 from pyfsps.speclib import MilesXslLibrary, SPILibrary
 from pyfsps.ssp import build_ssp, SpecLibraries
-from spi_alf_validate import smooth_spi        # SPI native -> 100 km/s
+from spi_alf_validate import smooth_spi        # broaden SPI native res -> 100 km/s
 
-BASE = os.path.join(HERE, "baselines", "spi_alf")
 OUT = os.path.join(HERE, "out", "miles_xsl")
 AGES = [1.0, 3.0, 9.0, 13.5]
 ZHS = [-1.0, 0.0, 0.25]
 NORM_LO, NORM_HI = 4900.0, 5100.0
-KROUPA_COL = 74                                  # VCJ .s100 Kroupa flux column (grids.py)
+KROUPA_COL = 74                                  # VCJ .s100 Kroupa flux column (alfa grids.py)
 ZMAP = {-1.5: "m1.5", -1.0: "m1.0", -0.5: "m0.5", 0.0: "p0.0", 0.25: "p0.2"}
 
 
-def tag(a, z):
-    return f"t{a:04.1f}_Z{'p' if z >= 0 else 'm'}{abs(z):.2f}"
-
-
 def norm(wave, spec):
+    """Median-normalize over 4900-5100 A."""
     m = (wave >= NORM_LO) & (wave <= NORM_HI)
     return spec / np.median(spec[m])
 
 
-def read_vcj_kroupa(a, z):
-    """alf/VCJ Kroupa SSP straight from the .s100 file (full 3501-24997 A);
-    matches the stored baseline alf to machine precision on 3600-11000 A."""
+def build_pyfsps_ssp(lib, libs, a, z, W, smooth):
+    """Build one pyfsps SSP at (age a [Gyr], [Z/H] z), Kroupa, spi_agb=True, and
+    return it as a median-normalized F_lambda on wavelength grid W.
+
+    smooth=True  -> SPI is at its native MILES/IRTF resolution; broaden to the
+                    common sigma = 100 km/s (smooth_spi also returns F_lambda).
+    smooth=False -> MILES_XSL is already sigma = 100 km/s; no extra broadening,
+                    just F_lambda = L_nu / lambda^2.
+    """
+    wave, lnu, _mass, _lbol = build_ssp(zh=z, log_age=float(np.log10(a * 1e9)),
+                                        lib=lib, imf_name="kroupa", libs=libs,
+                                        spi_agb=True)
+    if smooth:
+        wl, flam = smooth_spi(wave, lnu)
+    else:
+        wl, flam = wave, lnu / wave**2
+    return norm(W, np.interp(W, wl, flam))
+
+
+def read_vcj_kroupa(a, z, W):
+    """alf/VCJ Kroupa SSP from the .s100 file (external reference), normalized
+    onto W.  Matches the phase-2 baseline alf to machine precision."""
     infiles = os.environ.get("ALFA_INFILES",
                              os.path.expanduser("~/Software/alfalpha/infiles/"))
     fn = os.path.join(infiles, f"VCJ_v8_mcut0.08_t{a:04.1f}_Z{ZMAP[z]}"
                                ".ssp.imf_varydoublex.s100")
     d = np.loadtxt(fn, usecols=(0, KROUPA_COL))
-    return d[:, 0], d[:, 1]
+    return norm(W, np.interp(W, d[:, 0], d[:, 1]))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
-    ap.add_argument("--nir", action="store_true",
-                    help="extend to the full 2.5 um (alf read from .s100, SPI rebuilt)")
+    ap.add_argument("--nir", action="store_true", help="extend to the full 2.5 um")
     ap.add_argument("--dpi", type=int, default=300, help="output resolution (default 300)")
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
 
     WHI = 25000.0 if args.nir else 11000.0
-    CW = np.arange(3600.0, WHI + 1, 2.0) if args.nir else None
+    W = np.arange(3600.0, WHI + 1, 2.0)
 
+    # load the two libraries once (each with its aux libraries: WMBasic/AGB/...)
+    spi = SPILibrary(); slibs = SpecLibraries(spi)
     mxl = MilesXslLibrary(); mlibs = SpecLibraries(mxl)
-    mxl.assert_no_extra_smoothing(100.0)
-    if args.nir:
-        spi = SPILibrary(); slibs = SpecLibraries(spi)
+    mxl.assert_no_extra_smoothing(100.0)         # confirms MILES_XSL is native 100 km/s
 
     nrow, ncol = len(AGES), len(ZHS)
     fig = plt.figure(figsize=(4.8 * ncol, 3.3 * nrow))
@@ -89,22 +110,9 @@ def main():
 
     for i, a in enumerate(AGES):
         for j, z in enumerate(ZHS):
-            la = float(np.log10(a * 1e9))
-            wm, sm_, _, _ = build_ssp(zh=z, log_age=la, lib=mxl, imf_name="kroupa",
-                                      libs=mlibs, spi_agb=True)
-            if args.nir:
-                W = CW
-                wv_alf, fl_alf = read_vcj_kroupa(a, z)
-                alf_c = norm(W, np.interp(W, wv_alf, fl_alf))
-                ws, ss, _, _ = build_ssp(zh=z, log_age=la, lib=spi, imf_name="kroupa",
-                                         libs=slibs, spi_agb=True)
-                wl, ssm = smooth_spi(ws, ss)
-                spi_c = norm(W, np.interp(W, wl, ssm))
-                mxl_c = norm(W, np.interp(W, wm, sm_ / wm**2))
-            else:
-                b = np.load(os.path.join(BASE, f"spi_alf_{tag(a, z)}.npz"))
-                W, alf_c, spi_c = b["wave"], b["alf"], b["pyfsps_spi_agb"]
-                mxl_c = norm(W, np.interp(W, wm, sm_ / wm**2))
+            alf_c = read_vcj_kroupa(a, z, W)                          # external VCJ reference
+            spi_c = build_pyfsps_ssp(spi, slibs, a, z, W, smooth=True)   # pyfsps SPI (live)
+            mxl_c = build_pyfsps_ssp(mxl, mlibs, a, z, W, smooth=False)  # pyfsps MILES_XSL (live)
 
             inner = outer[i, j].subgridspec(2, 1, height_ratios=[3, 1], hspace=0.0)
             ax = fig.add_subplot(inner[0])
@@ -136,14 +144,15 @@ def main():
                 axr.tick_params(labelbottom=False)
 
     if args.nir:
-        sup = ("alf VCJ (black) vs pyfsps SPI (tomato) vs MILES_XSL (steelblue) to 2.5 µm\n"
+        sup = ("alf VCJ (black) vs pyfsps SPI (tomato) vs MILES_XSL (steelblue) to 2.5 µm "
+               "— pyfsps SSPs built live\n"
                "top: median-normalized SSPs   bottom: ratio to alf "
                "(tomato = SPI reproduction; steelblue = MILES_XSL difference).  "
                "dotted = 1 µm (NIR-b quarantined)")
         out = os.path.join(OUT, "miles_xsl_summary_nir.png")
     else:
         sup = ("pyfsps reproduces alf's VCJ SSPs (SPI/spigen, tomato ≈ black), "
-               "and MILES_XSL vs the same (steelblue)\n"
+               "and MILES_XSL vs the same (steelblue) — pyfsps SSPs built live\n"
                "top: median-normalized SSPs   bottom: ratio to alf "
                "(tomato = SPI reproduction ~1%; steelblue = MILES_XSL difference)")
         out = os.path.join(OUT, "miles_xsl_summary.png")
