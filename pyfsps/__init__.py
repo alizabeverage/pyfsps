@@ -23,7 +23,8 @@ from .ssp import build_ssp, build_ssp_grid, imf_weights
 from .csp import build_csp, build_tabular_sfh
 
 # --- spectral libraries ---
-from .speclib import C3KLibrary, MILESLibrary, SPILibrary, CWCLibrary
+from .speclib import (C3KLibrary, MILESLibrary, SPILibrary, CWCLibrary,
+                     MilesXslLibrary)
 
 # --- isochrone sets ---
 from .isochrones import (MISTIsochrones, PadovaIsochrones, get_isochrone_set,
@@ -47,7 +48,7 @@ from .postprocess import (smooth_velocity, library_sigma_kms,
 __all__ = [
     "build_ssp", "build_ssp_grid", "imf_weights",
     "build_csp", "build_tabular_sfh",
-    "C3KLibrary", "MILESLibrary", "SPILibrary", "CWCLibrary",
+    "C3KLibrary", "MILESLibrary", "SPILibrary", "CWCLibrary", "MilesXslLibrary",
     "MISTIsochrones", "PadovaIsochrones", "get_isochrone_set", "filter_phases",
     "IMF_FUNCTIONS", "RAW_IMF_FUNCTIONS",
     "ssp_masses", "native_ssp_masses", "remnant_mass",
