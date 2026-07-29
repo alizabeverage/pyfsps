@@ -40,6 +40,13 @@ C3K_DIR   = os.path.join(SPS_HOME, "SPECTRA", "C3K")
 MILES_DIR = os.path.join(SPS_HOME, "SPECTRA", "MILES")
 BASEL_DIR = os.path.join(SPS_HOME, "SPECTRA", "BaSeL3.1")
 
+# MILES_XSL hybrid empirical library (Meng Gu delivery).  Lives outside
+# $SPS_HOME (research data, not part of the FSPS install); override with
+# PYFSPS_MILES_XSL_DIR.
+MILES_XSL_DIR = os.environ.get(
+    "PYFSPS_MILES_XSL_DIR",
+    os.path.expanduser("~/Research/models/empirical_library/MILES_XSL"))
+
 # The specific C3K version shipped with FSPS (solar [α/Fe])
 C3K_PREFIX = "c3k_afe+0.0"
 
@@ -714,6 +721,166 @@ class CWCLibrary:
     def _load_metallicity(self, i_z):
         """Return the (NLOGG, NLOGT, NSPEC) grid for metallicity index i_z."""
         return self._cache.get(i_z, self._cache[0])
+
+
+# ---------------------------------------------------------------------------
+# MILES_XSL hybrid empirical library (Meng Gu delivery)
+# ---------------------------------------------------------------------------
+
+class MilesXslLibrary:
+    """
+    MILES+XSL hybrid empirical stellar spectral library (Meng Gu), delivered
+    as a C3K-container FSPS ``HYBRID`` grid.
+
+    Structurally a sibling of ``C3KLibrary`` / ``MILESLibrary``: one Fortran
+    direct-access float32 binary per [Fe/H], each a single record of shape
+    ``(NLOGG, NLOGT, NSPEC)`` in C order (Fortran wrote ``speclib(nspec,nlogt,
+    nlogg)`` column-major).  ``lbol_normalized = False``, so build_ssp routes
+    it through getspec Branch 5 (bilinear in log Teff / logg, then the
+    ``(4π)²R²/L_sun`` surface-flux scaling) exactly like C3K/MILES — no SPI
+    direct-eval path.
+
+    Grid (from the delivered files; asserted against the README on load)
+    -------------------------------------------------------------------
+    wavelength : 8835 points, 1500–25000 Å, **vacuum**.  Piecewise log-λ
+                 sampling: 300 km/s/pix below 3000 Å, 50 km/s/pix 3000-10000 Å,
+                 300 km/s/pix above 10000 Å.
+    Teff       : 80 points, 2500–50000 K   (logt.dat, column 0 = log10 Teff)
+    logg       : 14 points, −1.0 … +5.5    (logg.dat)
+    metallicity: 13 files,  [Fe/H] = −2.50 … +0.50 (Δ0.25), α/Fe = 0.0 only
+
+    Resolution / comparison floor
+    -----------------------------
+    The ``.res`` file is 100.0 km/s at **every** pixel — the FSPS ``.res``
+    convention is σ_v [km/s], so these spectra are pre-smoothed to a constant
+    σ = 100 km/s in velocity (the alf ``.s100`` convention).  **This is a hard
+    comparison floor: nothing built from this library can be compared below
+    σ = 100 km/s.**  A σ = 100 km/s target therefore requires *zero* extra
+    smoothing (quadrature subtraction gives 0); ``assert_no_extra_smoothing``
+    checks that rather than assuming it.  Do NOT run this library through the
+    SPI ``smooth_spi`` chain (its MILES 2.54 Å / IRTF 4.0 Å FWHM constants are
+    wrong here and would double-count the broadening).
+
+    Metallicity convention
+    ----------------------
+    The README specifies ``zsol_spec = 0.0134`` and ``Z = 10**[Fe/H] * 0.0134``
+    — the C3K photospheric solar scale, NOT MILES/alf's 0.019.  So the file
+    labels ARE [Z/H] on this library's own solar scale, and ``delta_zh = 0``
+    (label matching): a MIST [Z/H]=0 isochrone maps to the [Fe/H]=0 file
+    exactly.  This is the same argument C3KLibrary uses (both on Z_sol=0.0134);
+    see the module-level ``Z_SOLAR_C3K`` note.
+
+    Flux units
+    ----------
+    Surface F_ν in L_sun/Hz (C3K convention), so ``lbol_normalized = False``.
+    """
+
+    # Grid dimensions declared by the README (checked against the files).
+    NLOGT = 80
+    NLOGG = 14
+    NSPEC = 8835
+
+    # Native resolution: constant σ_v in km/s (the .res convention).
+    RES_SIGMA_KMS = 100.0
+
+    # Surface F_ν, not Lbol-normalized → getspec Branch 5 C3K/MILES scaling.
+    lbol_normalized = False
+
+    def __init__(self, data_dir=None):
+        self.data_dir = data_dir or MILES_XSL_DIR
+        if not os.path.isdir(self.data_dir):
+            raise FileNotFoundError(
+                f"MILES_XSL directory not found: {self.data_dir}. "
+                f"Set PYFSPS_MILES_XSL_DIR or pass data_dir=..."
+            )
+
+        # Teff/logg grids from the library's OWN axis files (not BaSeL).
+        self.logt_grid = np.loadtxt(os.path.join(self.data_dir, "logt.dat"))[:, 0]
+        self.logg_grid = np.loadtxt(os.path.join(self.data_dir, "logg.dat"))
+        self.wave      = np.loadtxt(os.path.join(self.data_dir, "miles_xsl.wave"))
+
+        # 13 [Fe/H] file labels.  Because zsol_spec = 0.0134 (README), these
+        # labels are already [Z/H] on this library's solar scale, so:
+        #   zh_grid = labels          (used by interp_speclib_to_zh)
+        #   z_grid  = 10**labels * 0.0134   (absolute Z)
+        #   delta_zh = 0              (label matching, C3K-style)
+        self.zh_grid  = np.loadtxt(os.path.join(self.data_dir, "miles_xsl_zlegend.dat"))
+        self.z_grid   = 10.0 ** self.zh_grid * Z_SOLAR_C3K
+        self.delta_zh = 0.0
+
+        # Native resolution profile: σ_v [km/s] per pixel from the .res file.
+        self.res_wave      = self.wave
+        self.res_sigma_kms = np.loadtxt(os.path.join(self.data_dir, "miles_xsl.res"))
+
+        # --- Validate the delivered files against the README's declared shape ---
+        assert self.logt_grid.size == self.NLOGT, \
+            f"logt.dat has {self.logt_grid.size} rows, README says {self.NLOGT}"
+        assert self.logg_grid.size == self.NLOGG, \
+            f"logg.dat has {self.logg_grid.size} rows, README says {self.NLOGG}"
+        assert self.wave.size == self.NSPEC, \
+            f"wave has {self.wave.size} points, README says {self.NSPEC}"
+        assert self.res_sigma_kms.size == self.NSPEC
+        # The whole library is pre-smoothed to a single σ; if that ever stops
+        # being true the comparison-floor logic below is invalid.
+        assert np.allclose(self.res_sigma_kms, self.RES_SIGMA_KMS), \
+            "miles_xsl.res is not uniformly 100 km/s — resolution handling assumes it is"
+
+        self._cache = {}
+
+        print("MILES_XSL (hybrid empirical) library ready.")
+        print(f"  Wave:  {self.wave[0]:.0f} – {self.wave[-1]:.0f} Å  ({self.NSPEC} pts, vacuum)")
+        print(f"  Teff:  {10**self.logt_grid[0]:.0f} – {10**self.logt_grid[-1]:.0f} K  ({self.NLOGT} pts)")
+        print(f"  logg:  {self.logg_grid[0]:.2f} – {self.logg_grid[-1]:.2f}  ({self.NLOGG} pts)")
+        print(f"  [Z/H]: {self.zh_grid[0]:.2f} – {self.zh_grid[-1]:.2f}  ({self.zh_grid.size} files, Z_sol=0.0134)")
+        print(f"  Native σ: {self.RES_SIGMA_KMS:.0f} km/s constant (comparison floor)")
+
+    # ------------------------------------------------------------------
+    # Public interface (mirrors C3KLibrary)
+    # ------------------------------------------------------------------
+
+    def get_spectrum(self, teff, logg, Z):
+        """Nearest-neighbor spectrum, F_ν [L_sun/Hz] at the stellar surface."""
+        i_t = int(np.argmin(np.abs(self.logt_grid - np.log10(teff))))
+        i_g = int(np.argmin(np.abs(self.logg_grid - logg)))
+        i_z = int(np.argmin(np.abs(self.z_grid    - Z)))
+        return self._load_metallicity(i_z)[i_g, i_t, :]
+
+    def sigma_kms(self, wave=None):
+        """
+        Native resolution σ_v [km/s] on ``wave`` (default: native grid).
+        Constant 100 km/s everywhere; provided for parity with
+        ``postprocess.library_sigma_kms`` so the comparison chain can query it.
+        """
+        if wave is None:
+            return self.res_wave, self.res_sigma_kms
+        return np.interp(wave, self.res_wave, self.res_sigma_kms)
+
+    def assert_no_extra_smoothing(self, target_sigma_kms):
+        """
+        Guard for the comparison chain: assert that smoothing this library to
+        ``target_sigma_kms`` needs zero extra broadening (quadrature
+        subtraction of the native 100 km/s ≤ 0).  Fails loudly instead of
+        silently degrading if someone asks for a sub-100 km/s comparison.
+        """
+        extra_sq = target_sigma_kms**2 - self.RES_SIGMA_KMS**2
+        assert extra_sq <= 1e-6, (
+            f"target σ={target_sigma_kms} km/s is below the MILES_XSL native "
+            f"σ={self.RES_SIGMA_KMS} km/s floor (extra²={extra_sq:.3g}); "
+            f"this library cannot be sharpened."
+        )
+        return 0.0
+
+    def _load_metallicity(self, i_z):
+        """Load and cache the (NLOGG, NLOGT, NSPEC) grid for [Fe/H] index i_z."""
+        if i_z in self._cache:
+            return self._cache[i_z]
+        label = f"{self.zh_grid[i_z]:+.2f}"      # e.g. '+0.00', '-2.50'
+        path  = os.path.join(self.data_dir,
+                             f"miles_xsl_feh{label}_afe+0.0.spec.bin")
+        raw   = np.fromfile(path, dtype="<f4")
+        specs = raw.reshape((self.NLOGG, self.NLOGT, self.NSPEC))
+        self._cache[i_z] = specs
+        return specs
 
 
 if __name__ == "__main__":
